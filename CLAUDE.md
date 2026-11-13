@@ -31,7 +31,7 @@ A KDE Plasma 6 panel widget (plasmoid) that switches KWin virtual desktops, styl
 Bump `Version` in `metadata.json`, commit, then build the archive with a top-level `org.m3.workspaces/` folder and attach it to a GitHub release tagged `v<version>`:
 
 ```bash
-V=0.2; git archive --format=tar --prefix=org.m3.workspaces/ HEAD metadata.json contents README.md | xz -9 > org.m3.workspaces-$V.tar.xz
+V=0.2.1; git archive --format=tar --prefix=org.m3.workspaces/ HEAD metadata.json contents README.md | xz -9 > org.m3.workspaces-$V.tar.xz
 ```
 
 Test it first with `kpackagetool6 -t Plasma/Applet -p "$(mktemp -d)" -i org.m3.workspaces-$V.tar.xz`.

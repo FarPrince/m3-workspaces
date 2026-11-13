@@ -29,7 +29,7 @@ Before you start, back up `~/.config/plasma-org.kde.plasma.desktop-appletsrc`. T
 The simplest way is to download `org.m3.workspaces-<version>.tar.xz` from the [Releases](https://github.com/FarPrince/m3-workspaces/releases) page. Then either right-click your panel, choose **Add Widgets → Get New → Install Widget From Local File…** and pick the file, or run:
 
 ```bash
-kpackagetool6 -t Plasma/Applet -i org.m3.workspaces-0.2.tar.xz
+kpackagetool6 -t Plasma/Applet -i org.m3.workspaces-0.2.1.tar.xz
 ```
 
 Or, to install from source, clone the repo and install it for your user:
