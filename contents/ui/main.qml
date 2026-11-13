@@ -100,24 +100,32 @@ PlasmoidItem {
         return out;
     }
 
-    // Per slot: busy, shown, and whether it joins the previous/next *shown* slot.
-    // Computed once here instead of in each slot, so a change costs one pass.
+    // Per slot: busy and shown. Computed once here instead of in each slot,
+    // so a change costs one pass.
     readonly property var slotInfo: {
         const n = ids.length;
         const info = new Array(n);
-        let prev = -1;
         for (let i = 0; i < n; i++) {
             const busy = (windowsByDesktop[String(ids[i])] || []).length > 0;
-            const shown = cfg.showUnoccupied || busy || i === currentIndex;
-            info[i] = { busy: busy, shown: shown, joinPrev: false, joinNext: false };
-            if (!shown) continue;
-            if (busy && prev >= 0 && info[prev].busy) {
-                info[i].joinPrev = true;
-                info[prev].joinNext = true;
-            }
-            prev = i;
+            info[i] = { busy: busy, shown: cfg.showUnoccupied || busy || i === currentIndex };
         }
         return info;
+    }
+
+    // Runs of occupied slots that sit next to each other on screen (hidden
+    // slots don't break a run), as [first, last] slot indexes. Each run is
+    // drawn as one container, so joined desktops have no seams between them.
+    readonly property var occupiedRuns: {
+        const runs = [];
+        let open = null;
+        for (let i = 0; i < slotInfo.length; i++) {
+            const s = slotInfo[i];
+            if (!s.shown) continue;
+            if (!s.busy) { open = null; continue; }
+            if (open) open[1] = i;
+            else runs.push(open = [i, i]);
+        }
+        return runs;
     }
 
     // KWin switches desktops by 1-based number over D-Bus.
@@ -210,27 +218,25 @@ PlasmoidItem {
             color: root.container
         }
 
-        // Occupied backgrounds, drawn under the pill. They sit in their own layer
+        // Occupied backgrounds, drawn under the pill: one fully rounded container
+        // per run of neighbouring occupied desktops. They sit in their own layer
         // so the pill can go between them and the labels and window icons.
         Item {
             anchors.fill: parent
+            visible: root.cfg.occupiedBg
             Repeater {
-                model: root.ids
+                model: root.occupiedRuns
                 Rectangle {
-                    required property int index
-                    readonly property Item s: { root.slotsRevision; return slots.itemAt(index); }
-                    readonly property real r: root.slot / 2
-                    visible: !!s && s.visible && root.cfg.occupiedBg && s.busy
-                    x: s ? strip.x + s.x : 0
-                    y: s ? strip.y + s.y : 0
-                    width: s ? s.width : 0
-                    height: s ? s.height : 0
+                    required property var modelData
+                    readonly property Item first: { root.slotsRevision; return slots.itemAt(modelData[0]); }
+                    readonly property Item last: { root.slotsRevision; return slots.itemAt(modelData[1]); }
+                    visible: !!first && !!last
+                    x: first ? strip.x + first.x : 0
+                    y: first ? strip.y + first.y : 0
+                    width: last ? last.x + last.width - first.x : 0
+                    height: last ? last.y + last.height - first.y : 0
+                    radius: root.slot / 2
                     color: root.occupied
-                    // Rounded ends only where the shape ends: before the first and after the last joined slot.
-                    topLeftRadius: s && s.joinPrev ? 0 : r
-                    topRightRadius: s && (root.vertical ? s.joinPrev : s.joinNext) ? 0 : r
-                    bottomLeftRadius: s && (root.vertical ? s.joinNext : s.joinPrev) ? 0 : r
-                    bottomRightRadius: s && s.joinNext ? 0 : r
                 }
             }
         }
@@ -286,14 +292,11 @@ PlasmoidItem {
                     readonly property bool busy: info.busy === true
                     visible: info.shown !== false
 
-                    // Occupied workspaces next to each other (counting only shown ones) join into one shape.
-                    readonly property bool joinPrev: info.joinPrev === true
-                    readonly property bool joinNext: info.joinNext === true
 
                     readonly property real content: (ws.wsIcon ? root.slot * 0.6 : labelText.visible ? labelText.implicitWidth : root.cfg.displayType === 2 ? 6 : 0)
                         + (icons.visible ? icons.implicitWidth + (ws.wsIcon || labelText.visible ? 4 : 0) : 0)
-                    implicitWidth: root.vertical ? root.slot : Math.max(root.slot, content + root.slot * 0.6)
-                    implicitHeight: root.vertical ? Math.max(root.slot, (icons.visible ? icons.implicitHeight + 4 : 0) + root.slot * 0.7) : root.slot
+                    implicitWidth: root.vertical ? root.slot : Math.round(Math.max(root.slot, content + root.slot * 0.6))
+                    implicitHeight: root.vertical ? Math.round(Math.max(root.slot, (icons.visible ? icons.implicitHeight + 4 : 0) + root.slot * 0.7)) : root.slot
 
                     Grid {
                         anchors.centerIn: parent

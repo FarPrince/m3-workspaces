@@ -13,8 +13,9 @@ A KDE Plasma 6 panel widget (plasmoid) that switches KWin virtual desktops, styl
 
 - **Desktops.** `TaskManager.VirtualDesktopInfo` provides `ids` (cut to `cfg.shown`) and `current`. Per-screen mode uses `currentDesktopByScreenName(Screen.name)`. Switching goes through D-Bus with `org.kde.KWin /KWin setCurrentDesktop(int)`, which is 1-based. VirtualDesktopInfo has no activate method.
 - **Windows.** There is one `TaskManager.TasksModel` for every window, filtered by the current Activity (through `ActivityInfo`) and, in per-screen mode, by screen. An `Instantiator` turns each row into a QtObject, and `windowsByDesktop` groups those objects by desktop id. Don't go back to one TasksModel per desktop: that rebuilt N proxy models every time `ids` changed.
-- **Slot state.** `slotInfo[i]` holds `{busy, shown, joinPrev, joinNext}`, computed in one pass. Joins skip hidden slots, so occupied desktops that sit next to each other on screen merge even when an empty desktop between them is hidden.
-- **Layers.** The occupied backgrounds sit at the bottom, then the pill (z 1), then the strip of labels and icons (z 2). The backgrounds and the pill find slot items through `slots.itemAt()` and must depend on `root.slotsRevision`. Assigning a new `ids` array rebuilds every delegate without necessarily changing `count`.
+- **Slot state.** `slotInfo[i]` holds `{busy, shown}`, computed in one pass. `occupiedRuns` groups occupied slots that sit next to each other on screen into `[first, last]` runs. Hidden slots don't break a run.
+- **Occupied backgrounds.** Each run is drawn as one fully rounded Rectangle spanning from its first slot to its last, which is M3E's connected container. Don't go back to one rectangle per slot with squared inner corners: translucent rectangles meeting at fractional x positions leave visible vertical seams.
+- **Layers.** The occupied backgrounds sit at the bottom, then the pill (z 1), then the strip of labels and icons (z 2). The backgrounds and the pill find slot items through `slots.itemAt()` and must depend on `root.slotsRevision`. Assigning a new `ids` array rebuilds every delegate without necessarily changing `count`. Slot sizes are rounded to whole pixels so edges and icons stay crisp.
 - **Pill motion.** The `lead` and `tail` edges animate with different curves to give the stretch. Their Behaviors stay off for the first 500 ms so the pill doesn't slide in on startup.
 
 ## Rules
@@ -22,7 +23,7 @@ A KDE Plasma 6 panel widget (plasmoid) that switches KWin virtual desktops, styl
 - Never name a QML property `on` + Capital letter (`onPrimary`). QML reads it as a signal handler and the colour silently stays black. Use `textOnPrimary`.
 - Colours are Material dark-scheme tones from the Plasma accent: the pill is tone 80 and its label tone 20. The user chose these, so keep them.
 - `filterByActivity` on a TasksModel does nothing unless `activity` is set.
-- Minimum Plasma is 6.2 (`X-Plasma-API-Minimum-Version`). Per-corner `Rectangle` radii need Qt 6.7, and `org.kde.plasma.workspace.dbus` needs Plasma 6.1 or newer.
+- Minimum Plasma is 6.2 (`X-Plasma-API-Minimum-Version`). `org.kde.plasma.workspace.dbus` needs Plasma 6.1 or newer.
 - Don't restart plasmashell or update the installed package without asking. A broken panel widget can take the shell down with it.
 
 ## Releasing
