@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <!-- How many workspaces to show; 0 shows every KWin virtual desktop. -->
+    <entry name="shown" type="Int"><default>0</default></entry>
+    <!-- A pill marks the current workspace. -->
+    <entry name="activeIndicator" type="Bool"><default>true</default></entry>
+    <!-- The pill stretches toward its target before catching up, instead of sliding rigidly. -->
+    <entry name="activeTrail" type="Bool"><default>true</default></entry>
+    <!-- Workspaces with windows get a tonal background; neighbours join into one shape. -->
+    <entry name="occupiedBg" type="Bool"><default>true</default></entry>
+    <!-- Show workspaces that have no windows. -->
+    <entry name="showUnoccupied" type="Bool"><default>true</default></entry>
+    <!-- Label: 0 number, 1 desktop name, 2 dot only, 3 nothing. -->
+    <entry name="displayType" type="Int"><default>0</default></entry>
+    <!-- Capitalisation of names: 0 as is, 1 UPPER, 2 lower, 3 First letter. -->
+    <entry name="capitalisation" type="Int"><default>0</default></entry>
+    <!-- Per-workspace icons, e.g. "1=internet-web-browser,2=utilities-terminal". Replace the label when set. -->
+    <entry name="workspaceIcons" type="String"><default></default></entry>
+    <!-- App icons of each workspace's windows next to its label. -->
+    <entry name="showWindows" type="Bool"><default>true</default></entry>
+    <entry name="maxWindowIcons" type="Int"><default>3</default></entry>
+    <!-- true: app icons; false: one small dot per window. -->
+    <entry name="windowIcons" type="Bool"><default>true</default></entry>
+    <!-- Mouse wheel over the switcher changes workspace. -->
+    <entry name="scrollToSwitch" type="Bool"><default>true</default></entry>
+    <!-- Follow the desktop of the panel's own screen (KWin per-screen desktops). -->
+    <entry name="perMonitor" type="Bool"><default>false</default></entry>
+    <!-- Window classes (app ids) that never count as occupying a workspace, comma separated. -->
+    <entry name="ignoredClasses" type="String"><default>org.kde.plasmashell,org.kde.krunner</default></entry>
+  </group>
+</kcfg>
