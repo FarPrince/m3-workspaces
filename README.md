@@ -1,39 +1,93 @@
 # M3 Workspaces
 
-A Material 3 Expressive workspace switcher for KDE Plasma 6 panels, for KWin virtual desktops. QML only.
+A workspace switcher for KDE Plasma 6 panels, styled after Material 3 Expressive.
 
-- A sliding, stretching pill marks the current desktop, in Material's dark-scheme tones of your accent colour: a pale pill with a deep label.
-- Desktops with windows get a tinted background, and neighbouring ones join into a single shape.
-- Each desktop shows icons (or dots) for its windows. Scroll over the widget to switch desktops.
+![The switcher on a dark panel: desktop 1 is current, desktops 1 and 2 have windows](docs/images/numbers.png)
 
-Settings: how many desktops to show, whether to show empty ones, the pill and its trail, labels (number, name, dot, none) and capitalisation, per-desktop icons, window icons or dots and how many, ignored apps, and per-screen desktops.
+The pale pill marks the desktop you're on. When you switch, it stretches toward the new desktop and then catches up. Desktops that have windows get a tinted background, and when two of them sit next to each other the backgrounds merge into one shape. Each desktop also shows the icons of the apps open on it.
 
-It pairs with [m3-widgets](https://github.com/FarPrince/m3-widgets) (desktop widgets) and [m3-launcher](https://github.com/FarPrince/m3-launcher), but works on its own.
+Click a desktop to go there, or scroll over the widget to step through them.
+
+It's plain QML, so there's nothing to compile. It works with KWin's virtual desktops and picks its colours from your accent colour.
+
+## Looks
+
+Desktop names instead of numbers, in uppercase:
+
+![Desktop names MAIN, SECONDARY and DESKTOP 3](docs/images/names.png)
+
+Dots only, with one small dot per window:
+
+![Dot labels with window dots](docs/images/dots.png)
 
 ## Install
 
-Back up `~/.config/plasma-org.kde.plasma.desktop-appletsrc` first, then run these from this folder:
+You need Plasma 6.2 or newer.
 
+Before you start, back up `~/.config/plasma-org.kde.plasma.desktop-appletsrc`. That's where Plasma keeps your panel layout, so if something goes wrong you can put it back.
+
+Clone the repo and install it for your user:
+
+```bash
+git clone https://github.com/FarPrince/m3-workspaces.git
 ```
-plasmawindowed org.m3.workspaces                    # try it in a window (after installing)
-kpackagetool6 -t Plasma/Applet -i .                 # install for your user
-kpackagetool6 -t Plasma/Applet -u .                 # update after a change
-systemctl --user restart plasma-plasmashell         # make the panel load the update
-kpackagetool6 -t Plasma/Applet -r org.m3.workspaces # remove
+
+```bash
+cd m3-workspaces && kpackagetool6 -t Plasma/Applet -i .
 ```
 
-To add it to a panel, open the panel's edit mode, choose Add Widgets and search for "M3 Workspaces".
+Then right-click your panel, choose **Add Widgets**, search for "M3 Workspaces" and drag it onto the panel.
 
-## Notes
+To try it in a window first without touching your panel:
 
-- Don't name a QML property `on` followed by a capital letter, such as `onPrimary`. QML reads it as a signal handler, and the property silently stays black. The colour roles here are named `textOnPrimary` and so on for that reason.
-- The panel keeps the old code until plasmashell restarts. Logging out and back in also reloads it.
+```bash
+plasmawindowed org.m3.workspaces
+```
 
-## Layout
+### Updating
 
-- `metadata.json`: the package.
-- `contents/ui/main.qml`: the widget.
-- `contents/ui/configGeneral.qml`, `contents/config/`: its settings page and settings.
+Pull the latest changes, then update the package:
+
+```bash
+kpackagetool6 -t Plasma/Applet -u .
+```
+
+The panel keeps running the old version until Plasma restarts. Log out and back in, or restart the shell:
+
+```bash
+systemctl --user restart plasma-plasmashell
+```
+
+### Removing
+
+```bash
+kpackagetool6 -t Plasma/Applet -r org.m3.workspaces
+```
+
+## Settings
+
+Right-click the widget and choose **Configure M3 Workspaces**. You can change:
+
+- **How many desktops to show.** "All" follows however many KWin has. You can also hide desktops that have no windows.
+- **The pill.** Turn it off, or turn off the stretch so it slides in one piece.
+- **Tinted backgrounds** for desktops that have windows.
+- **Labels.** Numbers, desktop names (as written, UPPERCASE, lowercase or First letter), a dot, or nothing.
+- **Icons per desktop.** For example `1=internet-web-browser,2=utilities-terminal` puts a browser icon on desktop 1 and a terminal icon on desktop 2, in place of their labels. Any icon name from your icon theme works.
+- **Windows.** App icons or small dots, how many to show before it says "+2", and apps to leave out (by app id, for example `org.kde.krunner`).
+- **Scrolling** to switch desktops.
+- **Per-screen desktops.** If KWin gives each screen its own current desktop, the widget can follow the screen its panel is on.
+
+Only windows in your current Activity count, and windows pinned to all desktops don't count either.
+
+## Related projects
+
+It goes well with [m3-widgets](https://github.com/FarPrince/m3-widgets) (desktop widgets) and [m3-launcher](https://github.com/FarPrince/m3-launcher), but works fine on its own.
+
+## Contributing
+
+The whole widget is in [`contents/ui/main.qml`](contents/ui/main.qml). The settings page is [`contents/ui/configGeneral.qml`](contents/ui/configGeneral.qml), and the settings themselves are in [`contents/config/main.xml`](contents/config/main.xml). [CLAUDE.md](CLAUDE.md) has notes on how the code fits together and the traps to avoid.
+
+One trap is worth repeating here. Don't name a QML property `on` followed by a capital letter, like `onPrimary`. QML takes it for a signal handler, and the property silently stays black. That's why the colours here are called `textOnPrimary` and so on.
 
 ## Licence
 

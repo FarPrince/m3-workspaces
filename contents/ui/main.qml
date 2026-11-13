@@ -1,11 +1,8 @@
 // M3 Expressive workspace switcher for KWin virtual desktops, for a
 // horizontal (or vertical) Plasma panel. QML only, no native code.
-//
-// NOT INSTALLED OR TESTED. Written for later; install only when you decide to:
-//   kpackagetool6 -t Plasma/Applet -i plasmoid/org.m3.workspaces
-// and remove with:
-//   kpackagetool6 -t Plasma/Applet -r org.m3.workspaces
+// Install from the repo root with: kpackagetool6 -t Plasma/Applet -i .
 import QtQuick
+import QtQml.Models
 import QtQuick.Layouts
 import QtQuick.Window
 import org.kde.plasma.plasmoid
@@ -45,7 +42,7 @@ PlasmoidItem {
     }
     readonly property int currentIndex: ids.indexOf(current)
 
-    readonly property var ignored: String(cfg.ignoredClasses || "").split(",").map(s => s.trim().toLowerCase()).filter(s => s)
+    readonly property var ignored: new Set(String(cfg.ignoredClasses || "").split(",").map(s => s.trim().toLowerCase()).filter(s => s))
     readonly property var iconMap: {
         const m = {};
         for (const part of String(cfg.workspaceIcons || "").split(",")) {
@@ -53,6 +50,74 @@ PlasmoidItem {
             if (kv.length === 2 && kv[0].trim()) m[kv[0].trim()] = kv[1].trim();
         }
         return m;
+    }
+
+    // ---- windows --------------------------------------------------------------
+
+    TaskManager.ActivityInfo { id: activityInfo }
+
+    // One model for every window; windows are sorted into desktops below.
+    // (filterByActivity does nothing unless `activity` is set.)
+    TaskManager.TasksModel {
+        id: tasks
+        groupMode: TaskManager.TasksModel.GroupDisabled
+        filterByActivity: true
+        activity: activityInfo.currentActivity
+        filterByScreen: root.cfg.perMonitor
+        screenGeometry: Plasmoid.containment ? Plasmoid.containment.screenGeometry : Qt.rect(0, 0, 0, 0)
+        filterHidden: false
+        sortMode: TaskManager.TasksModel.SortVirtualDesktop
+    }
+    Instantiator {
+        id: windowList
+        model: tasks
+        delegate: QtObject {
+            required property var model
+            // Counts toward occupancy: a real window, not on all desktops, not ignored.
+            readonly property bool counts: model.IsWindow === true && model.IsOnAllVirtualDesktops !== true
+                && model.SkipPager !== true && !root.ignored.has(String(model.AppId || "").toLowerCase())
+            readonly property var desktopIds: model.VirtualDesktops || []
+            readonly property var icon: model.decoration
+        }
+        // A model reset can keep the count unchanged, so track additions and removals.
+        onObjectAdded: root.windowsRevision++
+        onObjectRemoved: root.windowsRevision++
+    }
+    property int windowsRevision: 0
+
+    // Desktop id -> the windows that count on it.
+    readonly property var windowsByDesktop: {
+        windowsRevision;
+        const out = {};
+        for (let i = 0; i < windowList.count; i++) {
+            const w = windowList.objectAt(i);
+            if (!w || !w.counts) continue;
+            for (const d of w.desktopIds) {
+                const k = String(d);
+                (out[k] = out[k] || []).push(w);
+            }
+        }
+        return out;
+    }
+
+    // Per slot: busy, shown, and whether it joins the previous/next *shown* slot.
+    // Computed once here instead of in each slot, so a change costs one pass.
+    readonly property var slotInfo: {
+        const n = ids.length;
+        const info = new Array(n);
+        let prev = -1;
+        for (let i = 0; i < n; i++) {
+            const busy = (windowsByDesktop[String(ids[i])] || []).length > 0;
+            const shown = cfg.showUnoccupied || busy || i === currentIndex;
+            info[i] = { busy: busy, shown: shown, joinPrev: false, joinNext: false };
+            if (!shown) continue;
+            if (busy && prev >= 0 && info[prev].busy) {
+                info[i].joinPrev = true;
+                info[prev].joinNext = true;
+            }
+            prev = i;
+        }
+        return info;
     }
 
     // KWin switches desktops by 1-based number over D-Bus.
@@ -106,8 +171,10 @@ PlasmoidItem {
 
     // ---- layout ---------------------------------------------------------------
 
-    // Bumped when any workspace gains or loses windows, so neighbours re-check joins.
-    property int busyRevision: 0
+    // Bumped whenever the slot Repeater creates or destroys a slot. Assigning a
+    // new `ids` array rebuilds every slot, often without changing the count, so
+    // references taken with slots.itemAt() must re-resolve on this.
+    property int slotsRevision: 0
 
     readonly property real thickness: vertical ? width : height
     readonly property real slot: Math.max(22, Math.round(thickness * 0.66))
@@ -126,7 +193,9 @@ PlasmoidItem {
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             property real acc: 0
             onWheel: event => {
-                acc += event.angleDelta.y || -event.angleDelta.x;
+                const d = event.angleDelta.y || -event.angleDelta.x;
+                if (d * acc < 0) acc = 0;  // direction reversed: drop the leftover
+                acc += d;
                 if (Math.abs(acc) >= 120) { root.step(acc > 0 ? -1 : 1); acc = 0; }
             }
         }
@@ -146,10 +215,10 @@ PlasmoidItem {
         Item {
             anchors.fill: parent
             Repeater {
-                model: slots.count
+                model: root.ids
                 Rectangle {
                     required property int index
-                    readonly property Item s: { slots.count; return slots.itemAt(index); }
+                    readonly property Item s: { root.slotsRevision; return slots.itemAt(index); }
                     readonly property real r: root.slot / 2
                     visible: !!s && s.visible && root.cfg.occupiedBg && s.busy
                     x: s ? strip.x + s.x : 0
@@ -171,13 +240,16 @@ PlasmoidItem {
         Rectangle {
             id: pill
             visible: root.cfg.activeIndicator && root.currentIndex >= 0 && !!target
-            readonly property Item target: { slots.count; return slots.itemAt(Math.max(0, root.currentIndex)); }
+            readonly property Item target: { root.slotsRevision; return slots.itemAt(Math.max(0, root.currentIndex)); }
             readonly property real a: target ? (root.vertical ? target.y : target.x) + (root.vertical ? strip.y : strip.x) : 0
             readonly property real b: target ? a + (root.vertical ? target.height : target.width) : 0
             property real lead: a
             property real tail: b
-            Behavior on lead { NumberAnimation { duration: root.cfg.activeTrail ? 260 : 400; easing.type: Easing.BezierSpline; easing.bezierCurve: root.cfg.activeTrail ? root.spatialFast : root.spatial } }
-            Behavior on tail { NumberAnimation { duration: root.cfg.activeTrail ? 460 : 400; easing.type: Easing.BezierSpline; easing.bezierCurve: root.spatial } }
+            // Snap into place while the panel lays out, then animate moves.
+            property bool animate: false
+            Timer { running: true; interval: 500; onTriggered: pill.animate = true }
+            Behavior on lead { enabled: pill.animate; NumberAnimation { duration: root.cfg.activeTrail ? 260 : 400; easing.type: Easing.BezierSpline; easing.bezierCurve: root.cfg.activeTrail ? root.spatialFast : root.spatial } }
+            Behavior on tail { enabled: pill.animate; NumberAnimation { duration: root.cfg.activeTrail ? 460 : 400; easing.type: Easing.BezierSpline; easing.bezierCurve: root.spatial } }
             x: root.vertical ? track.x + 4 : Math.min(lead, tail)
             y: root.vertical ? Math.min(lead, tail) : track.y + 4
             width: root.vertical ? root.slot : Math.abs(tail - lead)
@@ -198,6 +270,8 @@ PlasmoidItem {
             Repeater {
                 id: slots
                 model: root.ids
+                onItemAdded: root.slotsRevision++
+                onItemRemoved: root.slotsRevision++
 
                 Item {
                     id: ws
@@ -207,55 +281,19 @@ PlasmoidItem {
                     readonly property string wsIcon: root.iconMap[String(index + 1)] || ""
                     readonly property string label: root.labelFor(index)
                     // Windows on this workspace that count (not on all desktops, not ignored).
-                    readonly property var windows: {
-                        ws.revision;
-                        const out = [];
-                        for (let i = 0; i < counter.count; i++) {
-                            const w = counter.itemAt(i);
-                            if (w && w.counts) out.push(w);
-                        }
-                        return out;
-                    }
-                    readonly property bool busy: windows.length > 0
-                    property int revision: 0
-                    visible: root.cfg.showUnoccupied || busy || active
-                    onBusyChanged: root.busyRevision++
-                    onVisibleChanged: root.busyRevision++
-                    function neighbourBusy(i) { root.busyRevision; const n = slots.itemAt(i); return !!n && n.busy && n.visible; }
+                    readonly property var windows: root.windowsByDesktop[String(modelData)] || []
+                    readonly property var info: root.slotInfo[index] || ({})
+                    readonly property bool busy: info.busy === true
+                    visible: info.shown !== false
 
-                    // Occupied workspaces next to each other join into one shape.
-                    readonly property bool joinPrev: busy && neighbourBusy(index - 1)
-                    readonly property bool joinNext: busy && neighbourBusy(index + 1)
+                    // Occupied workspaces next to each other (counting only shown ones) join into one shape.
+                    readonly property bool joinPrev: info.joinPrev === true
+                    readonly property bool joinNext: info.joinNext === true
 
                     readonly property real content: (ws.wsIcon ? root.slot * 0.6 : labelText.visible ? labelText.implicitWidth : root.cfg.displayType === 2 ? 6 : 0)
                         + (icons.visible ? icons.implicitWidth + (ws.wsIcon || labelText.visible ? 4 : 0) : 0)
                     implicitWidth: root.vertical ? root.slot : Math.max(root.slot, content + root.slot * 0.6)
                     implicitHeight: root.vertical ? Math.max(root.slot, (icons.visible ? icons.implicitHeight + 4 : 0) + root.slot * 0.7) : root.slot
-
-                    // Tasks on this desktop, counted per window.
-                    TaskManager.TasksModel {
-                        id: tasks
-                        groupMode: TaskManager.TasksModel.GroupDisabled
-                        filterByVirtualDesktop: true
-                        virtualDesktop: ws.modelData
-                        filterByActivity: true
-                        filterByScreen: root.cfg.perMonitor
-                        screenGeometry: Plasmoid.containment ? Plasmoid.containment.screenGeometry : Qt.rect(0, 0, 0, 0)
-                        filterHidden: false
-                        sortMode: TaskManager.TasksModel.SortVirtualDesktop
-                    }
-                    Repeater {
-                        id: counter
-                        model: tasks
-                        delegate: Item {
-                            required property var model
-                            readonly property string appId: String(model.AppId || "").toLowerCase()
-                            readonly property bool counts: model.IsWindow === true && model.IsOnAllVirtualDesktops !== true
-                                && model.SkipPager !== true && root.ignored.indexOf(appId) < 0
-                            readonly property var icon: model.decoration
-                        }
-                        onCountChanged: ws.revision++
-                    }
 
                     Grid {
                         anchors.centerIn: parent
