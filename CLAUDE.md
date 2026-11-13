@@ -25,6 +25,16 @@ A KDE Plasma 6 panel widget (plasmoid) that switches KWin virtual desktops, styl
 - Minimum Plasma is 6.2 (`X-Plasma-API-Minimum-Version`). Per-corner `Rectangle` radii need Qt 6.7, and `org.kde.plasma.workspace.dbus` needs Plasma 6.1 or newer.
 - Don't restart plasmashell or update the installed package without asking. A broken panel widget can take the shell down with it.
 
+## Releasing
+
+Bump `Version` in `metadata.json`, commit, then build the archive with a top-level `org.m3.workspaces/` folder and attach it to a GitHub release tagged `v<version>`:
+
+```bash
+V=0.2; git archive --format=tar --prefix=org.m3.workspaces/ HEAD metadata.json contents README.md | xz -9 > org.m3.workspaces-$V.tar.xz
+```
+
+Test it first with `kpackagetool6 -t Plasma/Applet -p "$(mktemp -d)" -i org.m3.workspaces-$V.tar.xz`.
+
 ## Checking changes
 
 Lint the QML (warnings about `QObject` members and unqualified access are expected):
