@@ -8,7 +8,7 @@
         "Id": "org.m3.workspaces",
         "License": "GPL-3.0-or-later",
         "Name": "M3 Workspaces",
-        "Version": "0.2.1"
+        "Version": "0.2.2"
     },
     "X-Plasma-API-Minimum-Version": "6.2"
 }

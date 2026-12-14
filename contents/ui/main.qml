@@ -143,8 +143,11 @@ PlasmoidItem {
         if (desktops.navigationWrappingAround) i = (i + n) % n;
         activate(Math.max(0, Math.min(n - 1, i)));
     }
+    function nameFor(index) {
+        return (desktops.desktopNames || [])[index] || "";
+    }
     function labelFor(index) {
-        const name = (desktops.desktopNames || [])[index] || String(index + 1);
+        const name = nameFor(index) || String(index + 1);
         switch (cfg.displayType) {
         case 1: {
             const c = cfg.capitalisation;
@@ -176,6 +179,10 @@ PlasmoidItem {
     readonly property var spatial: [0.38, 1.21, 0.22, 1.0, 1.0, 1.0]
     readonly property var spatialFast: [0.42, 1.67, 0.21, 0.9, 1.0, 1.0]
     readonly property var effects: [0.34, 0.80, 0.34, 1.0, 1.0, 1.0]
+    readonly property int pressDuration: 260
+    readonly property int pillDuration: 400
+    readonly property int pillLeadDuration: 260
+    readonly property int pillTailDuration: 460
 
     // ---- layout ---------------------------------------------------------------
 
@@ -254,8 +261,8 @@ PlasmoidItem {
             // Snap into place while the panel lays out, then animate moves.
             property bool animate: false
             Timer { running: true; interval: 500; onTriggered: pill.animate = true }
-            Behavior on lead { enabled: pill.animate; NumberAnimation { duration: root.cfg.activeTrail ? 260 : 400; easing.type: Easing.BezierSpline; easing.bezierCurve: root.cfg.activeTrail ? root.spatialFast : root.spatial } }
-            Behavior on tail { enabled: pill.animate; NumberAnimation { duration: root.cfg.activeTrail ? 460 : 400; easing.type: Easing.BezierSpline; easing.bezierCurve: root.spatial } }
+            Behavior on lead { enabled: pill.animate; NumberAnimation { duration: root.cfg.activeTrail ? root.pillLeadDuration : root.pillDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: root.cfg.activeTrail ? root.spatialFast : root.spatial } }
+            Behavior on tail { enabled: pill.animate; NumberAnimation { duration: root.cfg.activeTrail ? root.pillTailDuration : root.pillDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: root.spatial } }
             x: root.vertical ? track.x + 4 : Math.min(lead, tail)
             y: root.vertical ? Math.min(lead, tail) : track.y + 4
             width: root.vertical ? root.slot : Math.abs(tail - lead)
@@ -291,7 +298,9 @@ PlasmoidItem {
                     readonly property var info: root.slotInfo[index] || ({})
                     readonly property bool busy: info.busy === true
                     visible: info.shown !== false
-
+                    // Colour of dots and counts: on the pill when active, muted otherwise.
+                    readonly property color markColor: active && root.cfg.activeIndicator ? root.textOnPrimary : root.textOnSurfaceVariant
+                    readonly property int iconSize: Math.round(root.slot * 0.55)
 
                     readonly property real content: (ws.wsIcon ? root.slot * 0.6 : labelText.visible ? labelText.implicitWidth : root.cfg.displayType === 2 ? 6 : 0)
                         + (icons.visible ? icons.implicitWidth + (ws.wsIcon || labelText.visible ? 4 : 0) : 0)
@@ -315,6 +324,7 @@ PlasmoidItem {
                         }
                         Text {
                             id: labelText
+                            textFormat: Text.PlainText
                             visible: ws.wsIcon === "" && ws.label !== ""
                             text: ws.label
                             color: ws.active && root.cfg.activeIndicator ? root.textOnPrimary : ws.busy ? root.textOnSurface : root.textOnSurfaceVariant
@@ -326,7 +336,7 @@ PlasmoidItem {
                         Rectangle {
                             visible: ws.wsIcon === "" && root.cfg.displayType === 2
                             width: ws.busy || ws.active ? 8 : 6; height: width; radius: width / 2
-                            color: ws.active && root.cfg.activeIndicator ? root.textOnPrimary : root.textOnSurfaceVariant
+                            color: ws.markColor
                         }
                         Row {
                             id: icons
@@ -336,8 +346,8 @@ PlasmoidItem {
                                 model: ws.windows.slice(0, Math.max(1, root.cfg.maxWindowIcons))
                                 delegate: Item {
                                     required property var modelData
-                                    width: root.cfg.windowIcons ? Math.round(root.slot * 0.55) : 6
-                                    height: Math.round(root.slot * 0.55)
+                                    width: root.cfg.windowIcons ? ws.iconSize : 6
+                                    height: ws.iconSize
                                     Kirigami.Icon {
                                         visible: root.cfg.windowIcons
                                         anchors.fill: parent
@@ -347,16 +357,17 @@ PlasmoidItem {
                                         visible: !root.cfg.windowIcons
                                         anchors.centerIn: parent
                                         width: 5; height: 5; radius: 2.5
-                                        color: ws.active && root.cfg.activeIndicator ? root.textOnPrimary : root.textOnSurfaceVariant
+                                        color: ws.markColor
                                     }
                                 }
                             }
                             Text {
                                 visible: ws.windows.length > root.cfg.maxWindowIcons
                                 text: "+" + (ws.windows.length - root.cfg.maxWindowIcons)
-                                color: ws.active && root.cfg.activeIndicator ? root.textOnPrimary : root.textOnSurfaceVariant
+                                textFormat: Text.PlainText
+                                color: ws.markColor
                                 font.pixelSize: Math.round(root.slot * 0.34)
-                                height: Math.round(root.slot * 0.55)
+                                height: ws.iconSize
                                 verticalAlignment: Text.AlignVCenter
                             }
                         }
@@ -364,13 +375,13 @@ PlasmoidItem {
 
                     // Press: the slot squeezes a little, Material's expressive press.
                     scale: tap.pressed ? 0.92 : 1
-                    Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.BezierSpline; easing.bezierCurve: root.spatialFast } }
+                    Behavior on scale { NumberAnimation { duration: root.pressDuration; easing.type: Easing.BezierSpline; easing.bezierCurve: root.spatialFast } }
                     TapHandler { id: tap; onTapped: root.activate(ws.index) }
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
                     PlasmaCore.ToolTipArea {
                         anchors.fill: parent
-                        mainText: (desktops.desktopNames || [])[ws.index] || ("Desktop " + (ws.index + 1))
+                        mainText: root.nameFor(ws.index) || ("Desktop " + (ws.index + 1))
                         subText: ws.windows.length === 0 ? "No windows"
                                : ws.windows.length === 1 ? "1 window" : ws.windows.length + " windows"
                     }
