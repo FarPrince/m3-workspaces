@@ -97,4 +97,4 @@ One trap: don't name a QML property `on` followed by a capital letter, like `onP
 
 ## License
 
-GPL-3.0-or-later.
+GPL-3.0-or-later. See [LICENSE](LICENSE).
